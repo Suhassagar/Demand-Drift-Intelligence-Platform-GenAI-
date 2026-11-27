@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+SQLAlchemy
+APScheduler
+google-genai
+pydantic
+python-dotenv
+numpy
+scikit-learn
+joblib
+requests

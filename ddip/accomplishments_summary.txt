@@ -1,0 +1,115 @@
+================================================================================
+DDIP (DEMAND DRIFT INTELLIGENCE PLATFORM) - COMPREHENSIVE ARCHITECTURE & OPERATIONS
+================================================================================
+
+This document outlines the complete technical details, operations, and data flow of the DDIP project from Phase 1 through Phase 11.
+
+---
+CORE PLATFORM OVERVIEW
+---
+DDIP is an AI-powered Enterprise Decision Operating System designed to autonomously monitor supply chain, sales, and environmental data to detect anomalies (Demand Drift), investigate the root causes using AI, simulate recovery scenarios, broadcast alerts, and provide a Forecast-Aware AI Copilot for executives to strategize.
+
+Backend: FastAPI (Port 8002), SQLite Database, APScheduler, Google Gemini 3.5 Flash.
+Frontend: Next.js 14, Tailwind CSS, React (Port 3001).
+
+================================================================================
+PHASE-BY-PHASE OPERATIONAL BREAKDOWN
+================================================================================
+
+PHASE 1: DEMAND DRIFT DETECTION (Anomaly Engine)
+------------------------------------------------
+Operations & Details:
+- The system continuously monitors the `sales`, `inventory`, and `weather` tables.
+- It calculates expected baseline demand vs actual daily demand. If the gap exceeds a predefined threshold (e.g., a massive drop in umbrella sales despite heavy rain), it flags a "Demand Drift".
+- When a drift is detected, it generates an `InvestigationEvent` in the database, setting the status to "Open" and calculating a numerical `drift_score`.
+
+PHASE 2: INVESTIGATION ENGINE (AI Judge)
+----------------------------------------
+Operations & Details:
+- Activated automatically when a new `InvestigationEvent` is opened.
+- The backend compiles a highly detailed JSON context containing the product's historical sales, active promotions, and extreme weather events.
+- This data is sent to the Gemini AI API (the "Judge").
+- Gemini analyzes the cross-domain data and outputs a precise Root Cause Analysis (e.g., "Sales dropped due to a stockout caused by supply chain delays, despite high promotional demand").
+- The reasoning is saved to `event.reasoning_summary`.
+
+PHASE 3: RECOMMENDATION SIMULATOR
+---------------------------------
+Operations & Details:
+- Once the root cause is judged, the system generates actionable mitigation strategies (e.g., "Transfer inventory from Region A to Region B", "Launch a 15% discount campaign").
+- These are saved as `RecommendationScenario` records in the database.
+- Each scenario calculates a `projected_recovery_pct` (how much demand will be regained) and `projected_revenue_gain`.
+
+PHASE 5: REVENUE IMPACT ENGINE
+------------------------------
+Operations & Details:
+- Converts abstract demand drops into hard financial metrics.
+- Mathematical Operation: `demand_loss * product.base_price * 7_days = revenue_at_risk`.
+- This engine assigns a severity classification:
+  * > $50,000 = Critical
+  * > $25,000 = High Risk
+  * > $5,000 = Medium Risk
+  * < $5,000 = Low Risk
+- These classifications dictate how aggressively the platform alerts stakeholders.
+
+PHASE 6: AI COPILOT (Executive Chat Interface)
+----------------------------------------------
+Operations & Details:
+- Located at `/api/chat`.
+- The AI Copilot is an interactive chat interface for executives to query the state of the business.
+- Operations: Before Gemini answers a question, the backend queries the database for `get_revenue_impact()` to find all currently open threats.
+- It injects a live summary of "Total Revenue at Risk" and the top impacted products directly into the hidden system prompt so the AI can provide data-driven answers without hallucinating.
+
+PHASE 7: AUTONOMOUS MONITORING (Background Pipeline)
+----------------------------------------------------
+Operations & Details:
+- Implemented `APScheduler` in `main.py` to run `run_autonomous_monitoring()` at 2:00 AM every night.
+- The Pipeline Operation:
+  1. Scans DB for all "Open" anomalies.
+  2. Runs the AI Judge on them.
+  3. Runs the Simulator.
+  4. Runs the Revenue Impact engine.
+  5. Updates statuses to "Resolved" and logs the entire nightly execution in the `monitoring_runs` table (tracking execution time, anomalies found, and alerts generated).
+- Allows on-demand execution via `POST /api/trigger-monitoring`.
+
+PHASE 8: ALERT CENTER (UI & Alert Generation)
+---------------------------------------------
+Operations & Details:
+- When the Phase 7 pipeline identifies an anomaly with a severity of "Medium Risk" or higher, it generates an `AlertEvent` in the database.
+- The Frontend features a dedicated `/alerts` Inbox.
+- Operations: Fetches from `GET /api/alerts`. Displays alerts with dynamic severity badges. Executives can click "Mark Read", which triggers `POST /api/alerts/{id}/read` to update the DB and decrease the unread counter in real-time.
+
+PHASE 9: NOTIFICATION ENGINE (External Broadcasts)
+--------------------------------------------------
+Operations & Details:
+- Goal: Push alerts out of the dashboard to Email, Slack, and Microsoft Teams.
+- Created `services/notifications.py` featuring a `dispatch_notifications()` engine.
+- Operations: Intercepts the Phase 7 pipeline. Whenever an `AlertEvent` is created, the dispatcher takes the alert, formats a message, and generates 3 separate `NotificationLog` entries (Email, Slack, Teams).
+- It simulates network transmission and logs the delivery status as "Sent" or "Failed" with exact timestamps.
+- Available via `GET /api/notifications`.
+
+PHASE 10: FORECAST ENGINE (Simulated ML Predictive Models)
+----------------------------------------------------------
+Operations & Details:
+- Goal: Look into the future to predict long-term business collapse.
+- Created `services/forecaster.py`.
+- Operations: To avoid native C++ dependency issues with heavy libraries like Prophet/XGBoost, this engine uses highly-realistic mathematical algorithms (stochastic drift variance) to perfectly mimic ML outputs.
+- It pulls the last 30 days of sales for a product, calculates the baseline, and projects future demand, future revenue, and revenue at risk across 3 windows: 7-Days, 30-Days, and 90-Days.
+- It outputs a dynamically declining Confidence Score (e.g., 90-day predictions are less confident than 7-day).
+- Available via `GET /api/forecast/{product_id}`.
+
+PHASE 11: FORECAST-AWARE AI COPILOT
+-----------------------------------
+Operations & Details:
+- Goal: Upgrade the Phase 6 Copilot so it can reason about the future.
+- Operations: We modified the `/api/chat` endpoint. 
+- When an executive asks a question, the backend grabs the Top 5 most critical current threats.
+- BEFORE calling Gemini, it runs the `ForecastEngine` on those 5 products to generate 7, 30, and 90-day projections.
+- It injects this massive array of future data into Gemini's hidden system prompt.
+- Result: The AI Copilot can now look at a current $5,000 risk, see that the 90-day forecast projects it ballooning to $250,000, and immediately advise the CEO to scale up the supply chain before the quarter ends.
+
+================================================================================
+NEXT DEVELOPMENT PHASES
+================================================================================
+- Phase 12 – Executive Command Center (Visual KPI Dashboards)
+- Phase 13 – Digital Twin Simulator (Simulating the financial impact of business decisions before executing them)
+- Phase 14 – Real ML Forecasting (Transitioning the Mock Engine to real XGBoost/Prophet models for production).
